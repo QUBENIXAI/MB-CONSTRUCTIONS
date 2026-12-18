@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MB Constructions ERP diagrams</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: engineering reference, calm and exact
+   IDEA: a bound set of drawings for a build team, like an architect's drawing register
+   PICTURE: the rendered architecture and flow diagrams themselves
+   COLOUR and TYPE: white, ink #14161a, deep teal #0b5d63; Libre Caslon titles, Inter text
+   LAYOUT: title band, sticky section links, one column of figures */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7ecec);--mute:light-dark(#5a6168,#9aa7a9);--teal:light-dark(#0b5d63,#5fc1c7);--rule:light-dark(#e2e5e8,#24312f);--card:light-dark(#fbfcfc,#111b1d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+header.band{padding-bottom:16px}
+h1{font:700 clamp(32px,5vw,48px)/1.05 "Libre Caslon Text",Georgia,serif;margin:0 0 12px;text-wrap:balance}
+h2{font:700 clamp(24px,3vw,32px)/1.1 "Libre Caslon Text",Georgia,serif;margin:0 0 20px;color:var(--teal)}
+.lead{max-width:68ch;color:var(--mute);margin:0}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:12px max(5vw,16px);border-block:1px solid var(--rule);background:var(--bg)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 14px;border:1px solid var(--rule);border-radius:999px;font-size:15px}
+nav a:hover,nav a:focus-visible{border-color:var(--teal);color:var(--teal);outline:none}
+figure{margin:0 0 28px;padding:20px;border:1px solid var(--rule);border-radius:10px;background:var(--card)}
+figcaption{margin-bottom:14px;color:var(--mute);font-size:15px;max-width:80ch}
+figcaption strong{color:var(--ink);display:block;font-size:17px;margin-bottom:2px}
+.scroll{overflow-x:auto}
+pre.mermaid{margin:0;text-align:center;font:13px/1.4 Inter,sans-serif;color:var(--mute);white-space:pre-wrap}
+pre.mermaid svg{max-width:100%;height:auto}
+footer{color:var(--mute);font-size:14px}
+html{scroll-padding-top:72px}
+</style></head><body>
+<header class="band"><h1>MB Constructions ERP: system architecture and UI flows</h1>
+<p class="lead">29 drawings for the build team: how the Flutter field app, the Next.js web app and the NestJS backend fit together, every main screen flow, and the states each record moves through. The same Mermaid sources are in 13-diagrams.md.</p></header>
+<nav class="scroll" aria-label="Sections"><a href="#a">A. System architecture</a><a href="#b">B. Field app (Flutter) UI flows</a><a href="#c">C. Web app (Next.js) UI flows</a><a href="#d">D. State machines</a></nav>
+<section class="band" id="a"><h2>A. System architecture</h2><figure><figcaption><strong>A1. System context</strong> Who uses the system and what it talks to.</figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  SUP[&quot;Site supervisor&lt;br/&gt;Android app&quot;]
+  STAFF[&quot;Office staff&lt;br/&gt;Android app&quot;]
+  OWN[&quot;Owner&lt;br/&gt;web + app&quot;]
+  ACC[&quot;Accounts&lt;br/&gt;web&quot;]
+  VEN[&quot;Vendor&lt;br/&gt;vendor portal&quot;]
+  CON[&quot;Labour contractor&lt;br/&gt;read-only portal&quot;]
+  OPR[&quot;Telecom operator&lt;br/&gt;gets PDF reports&quot;]
+  ERP((&quot;MB Constructions ERP&quot;))
+  SUP --&gt;|&quot;survey, attendance, progress,&lt;br/&gt;estimates, expenses, deliveries&quot;| ERP
+  STAFF --&gt;|&quot;daily place + activity&quot;| ERP
+  OWN --&gt;|&quot;approves all money,&lt;br/&gt;watches dashboard&quot;| ERP
+  ACC --&gt;|&quot;advances, payments,&lt;br/&gt;wage sheets, exports&quot;| ERP
+  VEN --&gt;|&quot;invoices, challans&quot;| ERP
+  ERP --&gt;|&quot;POs, payment status&quot;| VEN
+  ERP --&gt;|&quot;attendance, bills&quot;| CON
+  ERP --&gt;|&quot;survey + progress PDFs&quot;| OPR
+</pre></div></figure><figure><figcaption><strong>A2. Container architecture</strong> Both apps call one API; slow work runs in workers.</figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  subgraph Clients
+    FA[&quot;Field app&lt;br/&gt;Flutter · Android&lt;br/&gt;Drift DB + outbox&quot;]
+    WA[&quot;Admin web&lt;br/&gt;Next.js&quot;]
+    VP[&quot;Vendor &amp; contractor portal&lt;br/&gt;Next.js /vendor /contractor&quot;]
+  end
+  subgraph Backend[&quot;AWS ap-south-1 (Mumbai)&quot;]
+    API[&quot;API · NestJS&lt;br/&gt;REST /api/v1 · OpenAPI&lt;br/&gt;auth · RBAC · rules · ledgers&quot;]
+    WK[&quot;Workers · BullMQ&lt;br/&gt;face match · OCR · hashing&lt;br/&gt;flags · PDF/Excel · alerts&quot;]
+    PG[(&quot;PostgreSQL 16&lt;br/&gt;+ PostGIS&quot;)]
+    RD[(&quot;Redis&lt;br/&gt;queue + cache&quot;)]
+    S3[(&quot;S3&lt;br/&gt;photos · PDFs&quot;)]
+  end
+  subgraph External[&quot;Outside services&quot;]
+    REK[&quot;AWS Rekognition&lt;br/&gt;face match&quot;]
+    OCR[&quot;Textract / Document AI&lt;br/&gt;OCR&quot;]
+    NOTI[&quot;FCM push · MSG91 SMS&lt;br/&gt;SES email&quot;]
+    GM[&quot;Google Maps&quot;]
+  end
+  FA --&gt;|&quot;HTTPS + JWT&quot;| API
+  WA --&gt;|&quot;HTTPS (cookie → JWT)&quot;| API
+  VP --&gt;|&quot;HTTPS&quot;| API
+  FA -.-&gt;|&quot;presigned PUT photos&quot;| S3
+  API --&gt;|&quot;SQL (Prisma)&quot;| PG
+  API --&gt;|&quot;enqueue jobs&quot;| RD
+  API --&gt;|&quot;presign URLs&quot;| S3
+  RD --&gt;|&quot;jobs&quot;| WK
+  WK --&gt; PG
+  WK --&gt; S3
+  WK --&gt; REK
+  WK --&gt; OCR
+  WK --&gt; NOTI
+  FA --&gt; GM
+  WA --&gt; GM
+</pre></div></figure><figure><figcaption><strong>A3. Backend modules</strong> NestJS modules and who depends on whom.</figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  subgraph Core
+    AUTH[auth] --- USERS[users]
+    AUDIT[audit]
+    MEDIA[media]
+    SYNC[sync]
+    NOTIF[notifications]
+  end
+  subgraph Field[&quot;Site operations&quot;]
+    PLACES[&quot;places / projects&quot;] --&gt; SURVEYS[surveys]
+    PLACES --&gt; PROGRESS[progress]
+    WORKERS[workers] --&gt; ATT[attendance]
+    ATT --&gt; ALLOW[allowance]
+    ATT --&gt; LB[labour-bills]
+    STAFF[staff-log] --&gt; ATT
+  end
+  subgraph Money
+    RATES[rate-cards] --&gt; EST[estimates]
+    EST --&gt; CASH[&quot;cash&lt;br/&gt;advances · expenses · ledger&quot;]
+    VEND[vendors] --&gt; PUR[&quot;purchase&lt;br/&gt;requests · POs · deliveries&quot;]
+    PUR --&gt; INV[&quot;invoices&lt;br/&gt;match · payments&quot;]
+  end
+  subgraph Control
+    APPR[approvals]
+    FLAGS[&quot;flags / rules engine&quot;]
+    ANA[analytics]
+    REP[reports]
+    IMP[imports]
+  end
+  CASH --&gt; APPR
+  EST --&gt; APPR
+  LB --&gt; APPR
+  INV --&gt; APPR
+  CASH --&gt; FLAGS
+  LB --&gt; FLAGS
+  INV --&gt; FLAGS
+  MEDIA --&gt; FLAGS
+  IMP --&gt; ATT
+  ANA --&gt; REP
+</pre></div></figure><figure><figcaption><strong>A4. Deployment</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  U[&quot;Users&lt;br/&gt;(phones, laptops)&quot;] --&gt; CF[&quot;CloudFront&lt;br/&gt;+ WAF&quot;]
+  U --&gt; VER[&quot;Vercel / ECS&lt;br/&gt;Next.js web&quot;]
+  VER --&gt; ALB
+  CF --&gt; ALB[&quot;Application&lt;br/&gt;Load Balancer&quot;]
+  subgraph VPC[&quot;VPC · ap-south-1&quot;]
+    ALB --&gt; APIS[&quot;ECS Fargate&lt;br/&gt;api service&quot;]
+    APIS --&gt; RDS[(&quot;RDS Postgres&lt;br/&gt;PITR 35 days&quot;)]
+    APIS --&gt; EC[(&quot;ElastiCache&lt;br/&gt;Redis&quot;)]
+    EC --&gt; WKS[&quot;ECS Fargate&lt;br/&gt;worker service&quot;]
+    WKS --&gt; RDS
+  end
+  APIS --&gt; S3B[(&quot;S3 media&lt;br/&gt;Object Lock&quot;)]
+  WKS --&gt; S3B
+  CF --&gt; S3B
+  APIS --&gt; SM[&quot;Secrets Manager&quot;]
+  APIS --&gt; CW[&quot;CloudWatch + Sentry&quot;]
+  WKS --&gt; CW
+</pre></div></figure><figure><figcaption><strong>A5. Offline sync (field app)</strong></figcaption><div class="scroll"><pre class="mermaid">sequenceDiagram
+  autonumber
+  participant UI as App screen
+  participant DB as Local DB (Drift)
+  participant SW as Sync worker
+  participant API
+  participant S3
+  UI-&gt;&gt;DB: save record + outbox row (client UUID)
+  UI--&gt;&gt;UI: shows saved, provisional
+  Note over SW: runs on app open, network back, every 15 min
+  SW-&gt;&gt;API: POST /media/upload-url
+  API--&gt;&gt;SW: presigned URL
+  SW-&gt;&gt;S3: PUT photo
+  SW-&gt;&gt;API: POST /media/{id}/complete (hash, GPS, time)
+  SW-&gt;&gt;API: POST /sync/push (≤50 items, idempotency keys)
+  API--&gt;&gt;SW: per item OK / CONFLICT / REJECTED
+  SW-&gt;&gt;DB: mark done, store errors
+  SW-&gt;&gt;API: GET /sync/pull?cursor
+  API--&gt;&gt;SW: changed rows (approvals, rates, workers)
+  SW-&gt;&gt;DB: upsert
+  DB--&gt;&gt;UI: screens refresh
+</pre></div></figure><figure><figcaption><strong>A6. Photo proof pipeline</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;Photo uploaded&quot;] --&gt; B[&quot;Server SHA-256&lt;br/&gt;= device hash?&quot;]
+  B --&gt; C[&quot;Thumbnail +&lt;br/&gt;perceptual hash&quot;]
+  C --&gt; D{&quot;Seen before?&lt;br/&gt;same hash or&lt;br/&gt;pHash ≤ 6&quot;}
+  D -- yes --&gt; F1[&quot;Flag PHOTO_REUSED&quot;]
+  D -- no --&gt; E{&quot;Inside place&lt;br/&gt;geofence?&quot;}
+  F1 --&gt; E
+  E -- no --&gt; F2[&quot;Flag PHOTO_OFF_SITE&quot;]
+  E -- yes --&gt; G{&quot;Mock GPS?&quot;}
+  F2 --&gt; G
+  G -- yes --&gt; F3[&quot;Flag MOCK_LOCATION&quot;]
+  G -- no --&gt; V[&quot;Verified&quot;]
+  F3 --&gt; V
+</pre></div></figure></section><section class="band" id="b"><h2>B. Field app (Flutter) UI flows</h2><figure><figcaption><strong>B1. App navigation map</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  SPL[Splash] --&gt; LANG{&quot;First run?&quot;}
+  LANG -- yes --&gt; PICK[&quot;Pick language&lt;br/&gt;Odia · Hindi · English&quot;] --&gt; LOGIN
+  LANG -- no --&gt; AUTH{&quot;Logged in?&quot;}
+  AUTH -- no --&gt; LOGIN[&quot;Phone number&quot;] --&gt; OTP[&quot;Enter OTP&quot;] --&gt; HOME
+  AUTH -- yes --&gt; HOME
+  HOME[&quot;Home tabs&quot;] --&gt; T1[&quot;Today&quot;]
+  HOME --&gt; T2[&quot;Sites&quot;]
+  HOME --&gt; T3[&quot;Cash&quot;]
+  HOME --&gt; T4[&quot;More&quot;]
+  HOME -.owner only.-&gt; T5[&quot;Approvals&quot;]
+  T1 --&gt; ATT[&quot;Attendance&quot;]
+  T1 --&gt; PRG[&quot;Progress&quot;]
+  T1 --&gt; EXP[&quot;Expense&quot;]
+  T1 --&gt; MAT[&quot;Material (P2)&quot;]
+  T1 --&gt; PEND[&quot;Pending: drafts,&lt;br/&gt;rejected, unmatched faces&quot;]
+  T2 --&gt; SD[&quot;Site detail&quot;]
+  SD --&gt; SV[&quot;Survey&quot;]
+  SD --&gt; WK[&quot;Workers&quot;]
+  SD --&gt; GRID[&quot;Attendance grid&quot;]
+  SD --&gt; TL[&quot;Timeline&quot;]
+  SD --&gt; ESTL[&quot;Estimates&quot;]
+  SD --&gt; EXPL[&quot;Expenses&quot;]
+  T3 --&gt; BAL[&quot;Balance + ledger&quot;]
+  T3 --&gt; NEWEST[&quot;New estimate&quot;]
+  T4 --&gt; SYNC[&quot;Sync status&quot;]
+  T4 --&gt; SET[&quot;Language · Profile · Logout&quot;]
+</pre></div></figure><figure><figcaption><strong>B2. Login</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;Enter phone&quot;] --&gt; B[&quot;Send OTP&quot;]
+  B --&gt; C{&quot;Registered&lt;br/&gt;&amp; active?&quot;}
+  C -- no --&gt; E1[&quot;&#x27;Number not registered.&lt;br/&gt;Ask the owner.&#x27;&quot;]
+  C -- yes --&gt; D[&quot;Enter 6-digit OTP&lt;br/&gt;(auto-read)&quot;]
+  D --&gt; F{&quot;Code OK?&quot;}
+  F -- no, under 5 tries --&gt; D
+  F -- no, 5 tries --&gt; E2[&quot;Locked 15 min&quot;]
+  F -- yes --&gt; G{&quot;Same phone&lt;br/&gt;as bound?&quot;}
+  G -- no --&gt; E3[&quot;&#x27;New phone. Ask owner&lt;br/&gt;to reset device.&#x27;&quot;]
+  G -- yes --&gt; H[&quot;Download my sites,&lt;br/&gt;workers, rates&quot;] --&gt; I[&quot;Today screen&quot;]
+</pre></div></figure><figure><figcaption><strong>B3. Site survey</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  S0[&quot;Sites → + New site&quot;] --&gt; S1[&quot;Site details&lt;br/&gt;operator · district · village · tower type&quot;]
+  S1 --&gt; S2[&quot;Map: stand at tower point&lt;br/&gt;→ Capture point&quot;]
+  S2 --&gt; Q1{&quot;GPS accuracy&lt;br/&gt;≤ 50 m?&quot;}
+  Q1 -- no --&gt; S2W[&quot;Wait / move to open sky&quot;] --&gt; S2
+  Q1 -- yes --&gt; S3[&quot;Photos 4–6&lt;br/&gt;N · E · S · W · road · other&quot;]
+  S3 --&gt; S4[&quot;Checklist&lt;br/&gt;road · soil · power · water ·&lt;br/&gt;structures · dos &amp; don&#x27;ts&quot;]
+  S4 --&gt; S5[&quot;Review&quot;]
+  S5 --&gt; S6{&quot;Online?&quot;}
+  S6 -- yes --&gt; S7[&quot;Sent → owner alerted&lt;br/&gt;with map pin&quot;]
+  S6 -- no --&gt; S8[&quot;Queued: &#x27;Will send&lt;br/&gt;when network returns&#x27;&quot;] --&gt; S7
+  S7 --&gt; S9{&quot;Owner decision&quot;}
+  S9 -- approve --&gt; S10[&quot;Site approved&lt;br/&gt;PDF for operator&quot;]
+  S9 -- rework --&gt; S11[&quot;Back to supervisor&lt;br/&gt;with comment&quot;] --&gt; S5
+  S9 -- drop --&gt; S12[&quot;Dropped&quot;]
+</pre></div></figure><figure><figcaption><strong>B4. Daily attendance (≤ 3 taps)</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  A[&quot;Today → Attendance&lt;br/&gt;(tap 1)&quot;] --&gt; B[&quot;Camera, group mode&lt;br/&gt;GPS + geofence check&quot;]
+  B --&gt; C{&quot;Inside site&lt;br/&gt;geofence?&quot;}
+  C -- no --&gt; C1[&quot;Blocked: &#x27;Go to the site&#x27;&quot;]
+  C -- yes --&gt; D[&quot;Take photo(s)&lt;br/&gt;&#x27;14 faces found&#x27; (tap 2)&quot;]
+  D --&gt; E[&quot;Done (tap 3)&lt;br/&gt;session queued&quot;]
+  E --&gt; F[&quot;Crew list: provisional&quot;]
+  F --&gt; G[&quot;Server face match&quot;]
+  G --&gt; H[&quot;Results push:&lt;br/&gt;&#x27;14 present · 2 unmatched&#x27;&quot;]
+  H --&gt; I[&quot;Present ✓ (green)&quot;]
+  H --&gt; J[&quot;Unmatched faces&quot;]
+  J --&gt; J1[&quot;Assign to worker&lt;br/&gt;+ reason&quot;]
+  J --&gt; J2[&quot;Not our worker&quot;]
+  H --&gt; K[&quot;Registered, not seen&lt;br/&gt;→ Absent at day lock&quot;]
+  I --&gt; L[&quot;Set activity&lt;br/&gt;(defaults to today&#x27;s stage)&quot;]
+  J1 --&gt; L
+  L --&gt; M[&quot;23:59 day lock:&lt;br/&gt;wages + allowance&quot;]
+</pre></div></figure><figure><figcaption><strong>B5. Register worker</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;Workers → + Add&quot;] --&gt; B[&quot;Name · type ·&lt;br/&gt;contractor · day rate&quot;]
+  B --&gt; C[&quot;Read consent aloud&lt;br/&gt;(Odia/Hindi/English) → tick&quot;]
+  C --&gt; D[&quot;3 face photos&lt;br/&gt;front · left · right&quot;]
+  D --&gt; E{&quot;Exactly one&lt;br/&gt;face each?&quot;}
+  E -- no --&gt; D
+  E -- yes --&gt; F[&quot;Save → enrol face&lt;br/&gt;on server&quot;]
+  F --&gt; G{&quot;Looks like an&lt;br/&gt;existing worker?&quot;}
+  G -- yes --&gt; H[&quot;Warn: possible duplicate&quot;]
+  G -- no --&gt; I[&quot;Worker active&quot;]
+</pre></div></figure><figure><figcaption><strong>B6. Estimate → advance → expense</strong></figcaption><div class="scroll"><pre class="mermaid">sequenceDiagram
+  autonumber
+  actor S as Supervisor (app)
+  participant API
+  actor O as Owner
+  actor A as Accounts
+  S-&gt;&gt;API: New estimate for tomorrow (lines from rate card)
+  API-&gt;&gt;O: Push: estimate ₹10,150 waiting
+  O-&gt;&gt;API: Approve (may edit qty)
+  API-&gt;&gt;S: Push: estimate approved
+  A-&gt;&gt;API: Record advance ₹X (UPI ref)
+  API-&gt;&gt;S: Push + SMS: ₹X received, balance updated
+  S-&gt;&gt;API: Expense: pick estimate line → amount → bill photo
+  API-&gt;&gt;API: Rules check (estimate, duplicate, photo)
+  alt no flags
+    API-&gt;&gt;O: In inbox, bulk-approvable
+  else flagged
+    API-&gt;&gt;O: Push: flagged expense with evidence
+  end
+  O-&gt;&gt;API: Approve / Reject
+  API-&gt;&gt;S: Balance updated (ledger entry)
+</pre></div></figure><figure><figcaption><strong>B7. Expense entry (≤ 3 taps)</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  A[&quot;Today → Expense (tap 1)&quot;] --&gt; B[&quot;Today&#x27;s approved lines&lt;br/&gt;with amount left&quot;]
+  B --&gt; C{&quot;Planned?&quot;}
+  C -- yes --&gt; D[&quot;Tap a line (tap 2)&quot;]
+  C -- no --&gt; U[&quot;Unplanned spend&lt;br/&gt;category + reason&quot;]
+  D --&gt; E[&quot;Amount · payee · bill photo&quot;]
+  U --&gt; E
+  E --&gt; F{&quot;Variable material?&lt;br/&gt;cement · sand · chips · water&quot;}
+  F -- yes --&gt; G[&quot;+ material photo at site&quot;]
+  F -- no --&gt; H
+  G --&gt; H{&quot;Have bill?&quot;}
+  H -- no --&gt; H1[&quot;Reason → will be flagged&quot;]
+  H -- yes --&gt; I[&quot;Save (tap 3)&quot;]
+  H1 --&gt; I
+  I --&gt; J{&quot;Over line amount?&quot;}
+  J -- yes --&gt; J1[&quot;Reason required&lt;br/&gt;&gt;10% flagged&quot;]
+  J -- no --&gt; K[&quot;Submitted · balance&lt;br/&gt;shown provisional&quot;]
+  J1 --&gt; K
+</pre></div></figure><figure><figcaption><strong>B8. Progress update</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;Today → Progress&quot;] --&gt; B[&quot;Stage&lt;br/&gt;(current preselected)&quot;]
+  B --&gt; C[&quot;2–3 photos&quot;]
+  C --&gt; D[&quot;One-line note&lt;br/&gt;(voice input)&quot;]
+  D --&gt; E[&quot;Save&quot;]
+  E --&gt; F[&quot;Timeline updates&lt;br/&gt;Day X of N&quot;]
+  F --&gt; G{&quot;Stage over plan?&quot;}
+  G -- yes --&gt; H[&quot;Amber / red&lt;br/&gt;owner alerted&quot;]
+</pre></div></figure><figure><figcaption><strong>B9. Office staff — My day</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;My day&quot;] --&gt; B[&quot;Where? site · store · office&quot;]
+  B --&gt; C[&quot;Activity&lt;br/&gt;survey · layout · excavation ·&lt;br/&gt;office · no work&quot;]
+  C --&gt; D{&quot;Tower site?&quot;}
+  D -- yes --&gt; E[&quot;Geotagged photo&quot;]
+  D -- no --&gt; F[&quot;Save&quot;]
+  E --&gt; F
+  F --&gt; G[&quot;Appears in monthly&lt;br/&gt;staff grid&quot;]
+</pre></div></figure><figure><figcaption><strong>B10. Material delivery (Phase 2)</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  A[&quot;Material → Receive&quot;] --&gt; B[&quot;Pick open PO&quot;]
+  B --&gt; C[&quot;Qty received per line&quot;]
+  C --&gt; D[&quot;Photo of material + challan&lt;br/&gt;(in geofence)&quot;]
+  D --&gt; E[&quot;Challan number&quot;]
+  E --&gt; F[&quot;Save → delivery recorded&quot;]
+  F --&gt; G[&quot;Vendor invoice later&lt;br/&gt;matched to PO + delivery&quot;]
+</pre></div></figure></section><section class="band" id="c"><h2>C. Web app (Next.js) UI flows</h2><figure><figcaption><strong>C1. Site map</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  LOGIN[&quot;/login → /login/mfa&quot;] --&gt; ROLE{&quot;Role&quot;}
+  ROLE -- owner · accounts · PM --&gt; DASH[&quot;/ Dashboard&quot;]
+  ROLE -- vendor --&gt; VEN[&quot;/vendor&quot;]
+  ROLE -- contractor --&gt; CON[&quot;/contractor&quot;]
+  DASH --&gt; APR[&quot;/approvals&quot;]
+  DASH --&gt; SITES[&quot;/sites&quot;]
+  SITES --&gt; SITE[&quot;/sites/[id]&lt;br/&gt;overview · timeline · attendance ·&lt;br/&gt;allowance · estimates · expenses ·&lt;br/&gt;ledger · materials · bills · flags · history&quot;]
+  DASH --&gt; ATTN[&quot;/attendance&lt;br/&gt;monthly grid&quot;]
+  DASH --&gt; WRK[&quot;/workers · /contractors&quot;]
+  DASH --&gt; CASH[&quot;/cash&quot;]
+  DASH --&gt; LBL[&quot;/labour-bills&quot;]
+  DASH --&gt; PURC[&quot;/purchase · /invoices (P2)&quot;]
+  DASH --&gt; PAY[&quot;/payments&quot;]
+  DASH --&gt; FLG[&quot;/flags&quot;]
+  DASH --&gt; ANA[&quot;/analysis&quot;]
+  DASH --&gt; RPT[&quot;/reports&quot;]
+  DASH --&gt; IMP[&quot;/imports&quot;]
+  DASH --&gt; SETT[&quot;/settings&lt;br/&gt;users · rates · activities · stages ·&lt;br/&gt;vendors · BOQ · thresholds&quot;]
+  VEN --&gt; VPO[&quot;POs&quot;] --&gt; VINV[&quot;Upload invoice&quot;] --&gt; VPAY[&quot;Payment status&quot;]
+  CON --&gt; CGRID[&quot;Attendance grid&quot;] --&gt; CBILL[&quot;Bills&quot;]
+</pre></div></figure><figure><figcaption><strong>C2. Owner login (web)</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;Email + password&quot;] --&gt; B{&quot;Correct?&quot;}
+  B -- no, under 5 --&gt; A
+  B -- no, 5 --&gt; L[&quot;Locked 15 min&quot;]
+  B -- yes --&gt; C[&quot;Authenticator code&quot;]
+  C --&gt; D{&quot;Valid?&quot;}
+  D -- no --&gt; C
+  D -- yes --&gt; E[&quot;httpOnly cookies set&quot;] --&gt; F[&quot;Dashboard&quot;]
+</pre></div></figure><figure><figcaption><strong>C3. Owner approval flow</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  A[&quot;Dashboard tile:&lt;br/&gt;12 waiting · ₹48,300&quot;] --&gt; B[&quot;/approvals&quot;]
+  B --&gt; C[&quot;Filter: type · site · flagged&quot;]
+  C --&gt; D{&quot;Item has flags?&quot;}
+  D -- no --&gt; E[&quot;Select many → Bulk approve&lt;br/&gt;confirm total&quot;]
+  D -- yes --&gt; F[&quot;Open detail drawer&quot;]
+  F --&gt; G[&quot;Photos with map pin&lt;br/&gt;+ distance from site&quot;]
+  F --&gt; H[&quot;Estimate vs actual&quot;]
+  F --&gt; I[&quot;Flag evidence&quot;]
+  G &amp; H &amp; I --&gt; J{&quot;Decision&quot;}
+  J -- approve --&gt; K[&quot;Ledger / bill posted&quot;]
+  J -- edit &amp; approve --&gt; K
+  J -- reject + reason --&gt; L[&quot;Requester notified&quot;]
+  J -- accept flag --&gt; K
+</pre></div></figure><figure><figcaption><strong>C4. Dashboard to site drill-down</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;Map: site pin&lt;br/&gt;amber = delayed&quot;] --&gt; B[&quot;Side panel&lt;br/&gt;Day 18 of 25 · Erection ·&lt;br/&gt;today&#x27;s photos&quot;]
+  B --&gt; C[&quot;Open site page&quot;]
+  C --&gt; D[&quot;Timeline tab&lt;br/&gt;planned vs actual&quot;]
+  C --&gt; E[&quot;Expenses tab&lt;br/&gt;filter category&quot;]
+  C --&gt; F[&quot;Flags tab&quot;]
+  E --&gt; G[&quot;Expense detail&lt;br/&gt;bill photo · ledger entry&quot;]
+</pre></div></figure><figure><figcaption><strong>C5. Monthly wages and labour bill</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  A[&quot;/attendance · month Nov-26&quot;] --&gt; B[&quot;Grid: names × dates&lt;br/&gt;place · activity · Absent&quot;]
+  B --&gt; C[&quot;Days present × rate = wage&lt;br/&gt;(as in their Excel)&quot;]
+  C --&gt; D[&quot;Export wage sheet (Excel)&quot;]
+  A --&gt; E[&quot;/labour-bills → Generate&lt;br/&gt;contractor + period&quot;]
+  E --&gt; F[&quot;Preview per worker per site&quot;]
+  F --&gt; G[&quot;Enter contractor&#x27;s claimed bill&lt;br/&gt;+ photo&quot;]
+  G --&gt; H{&quot;Claimed &gt;&lt;br/&gt;generated?&quot;}
+  H -- yes --&gt; I[&quot;Flag LABOUR_ABOVE_ATTENDANCE&quot;]
+  H -- no --&gt; J[&quot;Submit to owner&quot;]
+  I --&gt; J
+  J --&gt; K[&quot;Owner approves&quot;] --&gt; L[&quot;Accounts records payment&quot;] --&gt; M[&quot;Bill PAID · contractor&lt;br/&gt;sees it in portal&quot;]
+</pre></div></figure><figure><figcaption><strong>C6. Cash: advances and settlements</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;/cash · supervisor balances&quot;] --&gt; B{&quot;Balance&quot;}
+  B -- positive --&gt; C[&quot;Company cash with supervisor&lt;br/&gt;→ reduce next advance&quot;]
+  B -- negative --&gt; D[&quot;Company owes supervisor&lt;br/&gt;→ record settlement&quot;]
+  A --&gt; E[&quot;Record advance&lt;br/&gt;pick approved estimates →&lt;br/&gt;suggested amount&quot;]
+  E --&gt; F{&quot;Cash above&lt;br/&gt;₹5,000?&quot;}
+  F -- yes --&gt; G[&quot;Needs owner approval&quot;]
+  F -- no --&gt; H[&quot;Advance posted&lt;br/&gt;supervisor notified&quot;]
+  G --&gt; H
+</pre></div></figure><figure><figcaption><strong>C7. Vendor portal: invoice to payment (Phase 2)</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart TB
+  A[&quot;Vendor OTP login&quot;] --&gt; B[&quot;My POs&quot;]
+  B --&gt; C[&quot;Upload invoice&lt;br/&gt;PDF or photo&quot;]
+  C --&gt; D[&quot;OCR prefills&lt;br/&gt;no. · date · GSTIN · lines&quot;]
+  D --&gt; E{&quot;Invoice no.&lt;br/&gt;already used?&quot;}
+  E -- yes --&gt; X[&quot;Blocked: duplicate&quot;]
+  E -- no --&gt; F[&quot;Submit&quot;]
+  F --&gt; G[&quot;Three-way match&lt;br/&gt;PO · delivery · invoice&quot;]
+  G --&gt; H{&quot;Match?&quot;}
+  H -- yes --&gt; I[&quot;Ready to pay&quot;]
+  H -- no --&gt; J[&quot;Held + flag → owner&quot;]
+  J --&gt; K{&quot;Owner&quot;}
+  K -- accept --&gt; I
+  K -- reject --&gt; L[&quot;Rejected → vendor can&lt;br/&gt;upload a corrected version&quot;]
+  L --&gt; C
+  I --&gt; M[&quot;Accounts pays (UTR)&quot;] --&gt; N[&quot;Vendor sees PAID&quot;]
+</pre></div></figure><figure><figcaption><strong>C8. Excel import</strong></figcaption><div class="scroll"><pre class="mermaid">flowchart LR
+  A[&quot;/imports → upload .xlsx&quot;] --&gt; B[&quot;Parse sheets&lt;br/&gt;Apr-26 … Nov-26&quot;]
+  B --&gt; C[&quot;Summary: workers,&lt;br/&gt;places, days found&quot;]
+  C --&gt; D[&quot;Map unknown names&lt;br/&gt;place · worker · activity&quot;]
+  D --&gt; E[&quot;Reconcile: days &amp; wages&lt;br/&gt;vs Excel cells&quot;]
+  E --&gt; F{&quot;All match or&lt;br/&gt;acknowledged?&quot;}
+  F -- no --&gt; D
+  F -- yes --&gt; G[&quot;Commit as history&lt;br/&gt;&#x27;Imported, no photo proof&#x27;&quot;]
+</pre></div></figure></section><section class="band" id="d"><h2>D. State machines</h2><figure><figcaption><strong>D1. Project</strong></figcaption><div class="scroll"><pre class="mermaid">stateDiagram-v2
+  [*] --&gt; SURVEY
+  SURVEY --&gt; SURVEY_SUBMITTED: supervisor submits
+  SURVEY_SUBMITTED --&gt; APPROVED: owner approves
+  SURVEY_SUBMITTED --&gt; REWORK: owner asks rework
+  REWORK --&gt; SURVEY_SUBMITTED: resubmit
+  SURVEY_SUBMITTED --&gt; DROPPED: owner drops
+  APPROVED --&gt; IN_PROGRESS: Day-0 setup
+  IN_PROGRESS --&gt; COMPLETED: all stages done
+  COMPLETED --&gt; CLOSED: bills paid, ledger settled
+  DROPPED --&gt; [*]
+  CLOSED --&gt; [*]
+</pre></div></figure><figure><figcaption><strong>D2. Estimate</strong></figcaption><div class="scroll"><pre class="mermaid">stateDiagram-v2
+  [*] --&gt; DRAFT
+  DRAFT --&gt; SUBMITTED: submit
+  DRAFT --&gt; CANCELLED: cancel
+  SUBMITTED --&gt; APPROVED: owner approves
+  SUBMITTED --&gt; PARTLY_APPROVED: owner edits qty
+  SUBMITTED --&gt; REJECTED: owner rejects
+  SUBMITTED --&gt; CANCELLED: supervisor cancels
+  APPROVED --&gt; [*]
+  PARTLY_APPROVED --&gt; [*]
+  REJECTED --&gt; [*]
+  CANCELLED --&gt; [*]
+</pre></div></figure><figure><figcaption><strong>D3. Attendance record (one worker, one day)</strong></figcaption><div class="scroll"><pre class="mermaid">stateDiagram-v2
+  [*] --&gt; PROVISIONAL: photo taken offline
+  [*] --&gt; MATCHING: photo uploaded
+  PROVISIONAL --&gt; MATCHING: synced
+  MATCHING --&gt; PRESENT: face matched
+  MATCHING --&gt; UNMATCHED: low score
+  UNMATCHED --&gt; PRESENT: manual tick + reason
+  UNMATCHED --&gt; ABSENT: not assigned
+  PRESENT --&gt; LOCKED: day lock at 23.59
+  ABSENT --&gt; LOCKED: day lock at 23.59
+  LOCKED --&gt; CHANGED: owner-approved change
+  CHANGED --&gt; LOCKED
+</pre></div></figure><figure><figcaption><strong>D4. Vendor invoice</strong></figcaption><div class="scroll"><pre class="mermaid">stateDiagram-v2
+  [*] --&gt; RECEIVED
+  RECEIVED --&gt; MATCHING: OCR done
+  MATCHING --&gt; READY_TO_PAY: three-way match passes
+  MATCHING --&gt; HELD: mismatch
+  HELD --&gt; READY_TO_PAY: owner accepts
+  HELD --&gt; REJECTED: owner rejects
+  REJECTED --&gt; RECEIVED: vendor uploads new version
+  READY_TO_PAY --&gt; PAID: payment recorded
+  PAID --&gt; [*]
+</pre></div></figure><figure><figcaption><strong>D5. Red flag</strong></figcaption><div class="scroll"><pre class="mermaid">stateDiagram-v2
+  [*] --&gt; OPEN: rule fires
+  OPEN --&gt; ACCEPTED: owner pays anyway
+  OPEN --&gt; REJECTED: owner refuses (money held back)
+  OPEN --&gt; AUTO_CLEARED: source corrected
+  ACCEPTED --&gt; [*]
+  REJECTED --&gt; [*]
+  AUTO_CLEARED --&gt; [*]
+</pre></div></figure></section>
+<footer class="band">Version 1.0 · 26 Nov 2026 · Phase 2 items (material, vendor portal) are marked P2.</footer>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>{
+const root=document.documentElement;
+const dark=root.dataset.theme==='dark'||(root.dataset.theme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);
+const v=dark?{primaryColor:'#13262a',primaryTextColor:'#e7ecec',primaryBorderColor:'#5fc1c7',lineColor:'#8fa3a5',secondaryColor:'#1a2a2c',tertiaryColor:'#0f1c1e',fontFamily:'Inter, sans-serif',fontSize:'14px'}:{primaryColor:'#e8f3f3',primaryTextColor:'#14161a',primaryBorderColor:'#0b5d63',lineColor:'#5a6168',secondaryColor:'#f3f5f6',tertiaryColor:'#ffffff',fontFamily:'Inter, sans-serif',fontSize:'14px'};
+try{mermaid.initialize({startOnLoad:false,theme:'base',themeVariables:v,flowchart:{htmlLabels:true,curve:'basis'},sequence:{useMaxWidth:true},securityLevel:'strict'});mermaid.run({querySelector:'pre.mermaid'});}catch(e){console.error(e)}
+}</script>
+</body></html>

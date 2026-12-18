@@ -1,0 +1,418 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum UserRole {
+  OWNER
+  ACCOUNTS
+  PM
+  SUPERVISOR
+  OFFICE_STAFF
+  VENDOR
+  CONTRACTOR
+}
+
+enum PlaceType {
+  TOWER_SITE
+  STORE
+  OFFICE
+}
+
+enum ProjectType {
+  NEW_TOWER
+  DISMANTLING
+}
+
+enum ProjectStatus {
+  SURVEY
+  SURVEY_SUBMITTED
+  REWORK
+  APPROVED
+  IN_PROGRESS
+  COMPLETED
+  CLOSED
+  DROPPED
+}
+
+enum WorkerType {
+  LABOUR
+  OFFICE_STAFF
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  NO_WORK
+  OFFICE
+  HALF_DAY
+  LEAVE
+}
+
+enum AttendanceSource {
+  FACE
+  MANUAL
+  IMPORTED
+  STAFF_LOG
+}
+
+enum ExpenseCategory {
+  LABOUR
+  FOOD
+  TRANSPORT
+  FIXED_MATERIAL
+  VARIABLE_MATERIAL
+  TOOLS
+  OTHER
+  NON_WORK
+}
+
+enum ApprovalStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum MediaKind {
+  SURVEY
+  ATTENDANCE
+  FACE_ENROL
+  PROGRESS
+  BILL
+  MATERIAL
+  CHALLAN
+  INVOICE
+  OTHER
+}
+
+enum PayMode {
+  UPI
+  BANK
+  CASH
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  name         String
+  phone        String?   @unique
+  email        String?   @unique
+  passwordHash String?   @map("password_hash")
+  totpSecretEnc String?  @map("totp_secret_enc")
+  role         UserRole
+  vendorId     String?   @map("vendor_id") @db.Uuid
+  contractorId String?   @map("contractor_id") @db.Uuid
+  workerId     String?   @map("worker_id") @db.Uuid
+  language     String    @default("or")
+  status       String    @default("ACTIVE")
+  lastLoginAt  DateTime? @map("last_login_at")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  devices       UserDevice[]
+  refreshTokens RefreshToken[]
+  places        UserPlace[]
+  estimates     Estimate[]
+  expenses      Expense[]
+  ledgerEntries LedgerEntry[]
+
+  @@map("users")
+}
+
+model UserDevice {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  deviceId   String   @map("device_id")
+  model      String?
+  osVersion  String?  @map("os_version")
+  appVersion String?  @map("app_version")
+  fcmToken   String?  @map("fcm_token")
+  isActive   Boolean  @default(true) @map("is_active")
+  boundAt    DateTime @default(now()) @map("bound_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, deviceId])
+  @@map("user_devices")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  deviceId   String?   @map("device_id")
+  tokenHash  String    @map("token_hash")
+  familyId   String    @map("family_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  replacedBy String?   @map("replaced_by") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("refresh_tokens")
+}
+
+model OtpRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  phone      String
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at")
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at")
+  ip         String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@map("otp_requests")
+}
+
+model UserPlace {
+  userId      String    @map("user_id") @db.Uuid
+  placeId     String    @map("place_id") @db.Uuid
+  roleOnPlace String    @map("role_on_place")
+  fromDate    DateTime  @map("from_date") @db.Date
+  toDate      DateTime? @map("to_date") @db.Date
+
+  user  User  @relation(fields: [userId], references: [id])
+  place Place @relation(fields: [placeId], references: [id])
+
+  @@id([userId, placeId, fromDate])
+  @@map("user_places")
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+model District {
+  id    String  @id @default(uuid()) @db.Uuid
+  name  String  @unique
+  state String  @default("Odisha")
+  places Place[]
+
+  @@map("districts")
+}
+
+model Operator {
+  id       String    @id @default(uuid()) @db.Uuid
+  name     String    @unique
+  contact  String?
+  projects Project[]
+
+  @@map("operators")
+}
+
+model TowerType {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @unique
+  description String?
+  projects    Project[]
+
+  @@map("tower_types")
+}
+
+model Activity {
+  id     String @id @default(uuid()) @db.Uuid
+  code   String @unique
+  nameEn String @map("name_en")
+  nameOr String @map("name_or")
+  nameHi String @map("name_hi")
+  kind   String
+
+  @@map("activities")
+}
+
+model Place {
+  id         String                               @id @default(uuid()) @db.Uuid
+  code       String                               @unique
+  name       String
+  type       PlaceType
+  districtId String                               @map("district_id") @db.Uuid
+  block      String?
+  village    String?
+  location   Unsupported("geography(Point,4326)")?
+  geofenceM  Int                                  @default(200) @map("geofence_m")
+  address    String?
+  aliases    String[]                             @default([])
+  status     String                               @default("ACTIVE")
+  version    Int                                  @default(1)
+  createdAt  DateTime                             @default(now()) @map("created_at")
+  updatedAt  DateTime                             @updatedAt @map("updated_at")
+  deletedAt  DateTime?                            @map("deleted_at")
+
+  district  District    @relation(fields: [districtId], references: [id])
+  users     UserPlace[]
+  projects  Project[]
+  estimates Estimate[]
+  expenses  Expense[]
+
+  @@map("places")
+}
+
+model Project {
+  id                  String        @id @default(uuid()) @db.Uuid
+  placeId             String        @map("place_id") @db.Uuid
+  code                String        @unique
+  projectType         ProjectType   @map("project_type")
+  operatorId          String        @map("operator_id") @db.Uuid
+  towerTypeId         String?       @map("tower_type_id") @db.Uuid
+  operatorRef         String?       @map("operator_ref")
+  contractValuePaise  BigInt        @default(0) @map("contract_value_paise")
+  plannedDays         Int           @default(25) @map("planned_days")
+  day0Date            DateTime?     @map("day0_date") @db.Date
+  actualEndDate       DateTime?     @map("actual_end_date") @db.Date
+  status              ProjectStatus @default(SURVEY)
+  isDelayed           Boolean       @default(false) @map("is_delayed")
+  primarySupervisorId String?       @map("primary_supervisor_id") @db.Uuid
+  version             Int           @default(1)
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  place     Place      @relation(fields: [placeId], references: [id])
+  operator  Operator   @relation(fields: [operatorId], references: [id])
+  towerType TowerType? @relation(fields: [towerTypeId], references: [id])
+  estimates Estimate[]
+
+  @@map("projects")
+}
+
+model Media {
+  id                  String                               @id @db.Uuid
+  storageKey          String                               @map("storage_key")
+  thumbKey            String?                              @map("thumb_key")
+  kind                MediaKind
+  mime                String
+  bytes               Int
+  sha256              String?
+  phash               BigInt?
+  location            Unsupported("geography(Point,4326)")?
+  gpsAccuracyM        Float?                               @map("gps_accuracy_m")
+  isMockLocation      Boolean                              @default(false) @map("is_mock_location")
+  capturedAtDevice    DateTime?                            @map("captured_at_device")
+  capturedAtServerEst DateTime?                            @map("captured_at_server_est")
+  receivedAt          DateTime?                            @map("received_at")
+  deviceId            String?                              @map("device_id")
+  capturedBy          String                               @map("captured_by") @db.Uuid
+  placeId             String?                              @map("place_id") @db.Uuid
+  distanceFromPlaceM  Float?                               @map("distance_from_place_m")
+  status              String                               @default("PENDING_UPLOAD")
+  createdAt           DateTime                             @default(now()) @map("created_at")
+
+  @@index([sha256])
+  @@map("media")
+}
+
+model Estimate {
+  id           String    @id @default(uuid()) @db.Uuid
+  placeId      String    @map("place_id") @db.Uuid
+  projectId    String?   @map("project_id") @db.Uuid
+  supervisorId String    @map("supervisor_id") @db.Uuid
+  forDate      DateTime  @map("for_date") @db.Date
+  totalPaise   BigInt    @default(0) @map("total_paise")
+  status       String    @default("DRAFT")
+  submittedAt  DateTime? @map("submitted_at")
+  decidedAt    DateTime? @map("decided_at")
+  decidedBy    String?   @map("decided_by") @db.Uuid
+  decisionNote String?   @map("decision_note")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  place      Place          @relation(fields: [placeId], references: [id])
+  project    Project?       @relation(fields: [projectId], references: [id])
+  supervisor User           @relation(fields: [supervisorId], references: [id])
+  lines      EstimateLine[]
+
+  @@map("estimates")
+}
+
+model EstimateLine {
+  id                  String          @id @default(uuid()) @db.Uuid
+  estimateId          String          @map("estimate_id") @db.Uuid
+  rateItemCode        String?         @map("rate_item_code")
+  description         String
+  category            ExpenseCategory
+  qty                 Decimal         @db.Decimal(12, 3)
+  uom                 String
+  ratePaise           BigInt          @map("rate_paise")
+  amountPaise         BigInt          @map("amount_paise")
+  approvedQty         Decimal?        @map("approved_qty") @db.Decimal(12, 3)
+  approvedAmountPaise BigInt?         @map("approved_amount_paise")
+  spentPaise          BigInt          @default(0) @map("spent_paise")
+  note                String?
+
+  estimate Estimate @relation(fields: [estimateId], references: [id])
+
+  @@map("estimate_lines")
+}
+
+model Expense {
+  id              String          @id @db.Uuid
+  placeId         String          @map("place_id") @db.Uuid
+  projectId       String?         @map("project_id") @db.Uuid
+  supervisorId    String          @map("supervisor_id") @db.Uuid
+  expenseDate     DateTime        @map("expense_date") @db.Date
+  estimateLineId  String?         @map("estimate_line_id") @db.Uuid
+  unplannedReason String?         @map("unplanned_reason")
+  category        ExpenseCategory
+  description     String
+  amountPaise     BigInt          @map("amount_paise")
+  payeeName       String          @map("payee_name")
+  billMediaId     String?         @map("bill_media_id") @db.Uuid
+  noBillReason    String?         @map("no_bill_reason")
+  status          ApprovalStatus  @default(SUBMITTED)
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  place      Place @relation(fields: [placeId], references: [id])
+  supervisor User  @relation(fields: [supervisorId], references: [id])
+
+  @@index([placeId, expenseDate])
+  @@index([supervisorId, status])
+  @@map("expenses")
+}
+
+model LedgerEntry {
+  id           String   @id @default(uuid()) @db.Uuid
+  supervisorId String   @map("supervisor_id") @db.Uuid
+  entryDate    DateTime @map("entry_date") @db.Date
+  type         String
+  amountPaise  BigInt   @map("amount_paise")
+  sourceType   String   @map("source_type")
+  sourceId     String   @map("source_id") @db.Uuid
+  reversesId   String?  @map("reverses_id") @db.Uuid
+  note         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  supervisor User @relation(fields: [supervisorId], references: [id])
+
+  @@index([supervisorId, entryDate])
+  @@map("ledger_entries")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now())
+  actorId    String?  @map("actor_id") @db.Uuid
+  deviceId   String?  @map("device_id")
+  ip         String?
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  before     Json?
+  after      Json?
+
+  @@map("audit_log")
+}
